@@ -1,0 +1,457 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  emailVerified Boolean   @default(false)
+  passwordHash  String?
+  name          String
+  avatarUrl     String?
+  language      String    @default("en")
+  timezone      String    @default("UTC")
+  authProvider  String    @default("email")
+  authProviderId String?
+  twoFactorEnabled Boolean @default(false)
+  twoFactorSecret   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+
+  locations     Location[]
+  vehicles      Vehicle[]
+  plans         Plan[]
+  alertPreferences AlertPreference[]
+  pushSubscriptions PushSubscription[]
+  safetyTips    SafetyTip[]
+  assistantConversations AssistantConversation[]
+  groupMembers  GroupMember[]
+  reports       Report[]
+  reportConfirmations ReportConfirmation[]
+  volunteerProfile VolunteerProfile?
+  helpRequestsAsRequester HelpRequest[] @relation("HelpRequester")
+  helpRequestsAsHelper   HelpRequest[] @relation("HelpHelper")
+  userSafety    UserSafety?
+  alertDeliveries AlertDelivery[]
+}
+
+model Location {
+  id          String   @id @default(uuid())
+  userId      String
+  name        String
+  lat         Float
+  lng         Float
+  address     String?
+  isPrimary   Boolean  @default(false)
+  alertRadiusKm Int    @default(10)
+  climatologyJson String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user        User     @relation(fields: [userId], references: [id])
+  plans       Plan[]
+  guidances   Guidance[]
+  weatherCaches WeatherCache[]
+
+  @@index([userId])
+}
+
+model Vehicle {
+  id          String   @id @default(uuid())
+  userId      String
+  type        String
+  name        String
+  clearanceMm Int?
+  is4wd       Boolean  @default(false)
+  fuelType    String?
+  capacity    Int      @default(5)
+  evRangeKm   Int?
+  isPrimary   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user        User     @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+}
+
+model Plan {
+  id              String   @id @default(uuid())
+  userId          String
+  locationId      String
+  version         Int      @default(1)
+  status          String   @default("draft")
+  completenessScore Int    @default(0)
+  wizardDataJson  String
+  planJson        String
+  generatedAt     DateTime @default(now())
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user            User     @relation(fields: [userId], references: [id])
+  location        Location @relation(fields: [locationId], references: [id])
+  versions        PlanVersion[]
+  shares          PlanShare[]
+
+  @@index([userId])
+  @@index([locationId])
+}
+
+model PlanVersion {
+  id          String   @id @default(uuid())
+  planId      String
+  version     Int
+  planJson    String
+  diffJson    String?
+  createdBy   String?
+  createdAt   DateTime @default(now())
+
+  plan        Plan     @relation(fields: [planId], references: [id])
+
+  @@index([planId])
+}
+
+model PlanShare {
+  id          String   @id @default(uuid())
+  planId      String
+  tokenHash   String   @unique
+  expiresAt   DateTime
+  revoked     Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  plan        Plan     @relation(fields: [planId], references: [id])
+
+  @@index([planId])
+}
+
+model Guidance {
+  id            String   @id @default(uuid())
+  locationId    String
+  riskScore     Int
+  riskLevel     String
+  guidanceJson  String
+  confidence    Float
+  forecastHash  String
+  generatedAt   DateTime @default(now())
+  expiresAt     DateTime
+
+  location      Location @relation(fields: [locationId], references: [id])
+
+  @@index([locationId])
+}
+
+model WeatherCache {
+  id           String   @id @default(uuid())
+  lat          Float
+  lng          Float
+  forecastJson String
+  fetchedAt    DateTime @default(now())
+  expiresAt    DateTime
+  locationId   String?
+
+  location     Location? @relation(fields: [locationId], references: [id])
+
+  @@index([lat, lng])
+}
+
+model AlertPreference {
+  id              String   @id @default(uuid())
+  userId          String
+  channel         String
+  severity        String
+  phase           String
+  enabled         Boolean  @default(true)
+  quietHoursStart String   @default("22:00")
+  quietHoursEnd   String   @default("07:00")
+  timezone        String   @default("UTC")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user            User     @relation(fields: [userId], references: [id])
+
+  @@unique([userId, channel, severity, phase])
+}
+
+model PushSubscription {
+  id        String   @id @default(uuid())
+  userId    String
+  endpoint  String
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+}
+
+model Alert {
+  id          String   @id @default(uuid())
+  type        String
+  severity    String
+  title       String
+  bodyJson    String
+  locationLat Float
+  locationLng Float
+  radiusKm    Int      @default(10)
+  source      String
+  metadataJson String?
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  deliveries  AlertDelivery[]
+
+  @@index([locationLat, locationLng])
+}
+
+model AlertDelivery {
+  id          String   @id @default(uuid())
+  alertId     String
+  userId      String
+  channel     String
+  status      String
+  deliveredAt DateTime?
+  openedAt    DateTime?
+  clickedAt   DateTime?
+  createdAt   DateTime @default(now())
+
+  alert       Alert    @relation(fields: [alertId], references: [id])
+  user        User     @relation(fields: [userId], references: [id])
+
+  @@index([alertId])
+  @@index([userId])
+}
+
+model SafetyTip {
+  id           String   @id @default(uuid())
+  userId       String
+  tipJson      String
+  contextHash  String
+  criticality  String
+  acknowledgedAt DateTime?
+  dismissedAt  DateTime?
+  createdAt    DateTime @default(now())
+
+  user         User     @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+}
+
+model AssistantConversation {
+  id         String   @id @default(uuid())
+  userId     String
+  language   String
+  crisisMode Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user       User     @relation(fields: [userId], references: [id])
+  messages   AssistantMessage[]
+
+  @@index([userId])
+}
+
+model AssistantMessage {
+  id             String   @id @default(uuid())
+  conversationId String
+  role           String
+  content        String
+  citationsJson  String?
+  audioUrl       String?
+  createdAt      DateTime @default(now())
+
+  conversation   AssistantConversation @relation(fields: [conversationId], references: [id])
+
+  @@index([conversationId])
+}
+
+model Group {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  centerLat   Float
+  centerLng   Float
+  radiusKm    Int      @default(1)
+  adminId     String
+  isPublic    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  members     GroupMember[]
+
+  @@index([adminId])
+}
+
+model GroupMember {
+  id        String   @id @default(uuid())
+  groupId   String
+  userId    String
+  role      String   @default("member")
+  joinedAt  DateTime @default(now())
+  approvedAt DateTime?
+
+  group     Group    @relation(fields: [groupId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@unique([groupId, userId])
+}
+
+model Report {
+  id               String   @id @default(uuid())
+  userId           String
+  type             String
+  lat              Float
+  lng              Float
+  severity         String
+  description      String?
+  photoUrl         String?
+  verificationLevel String  @default("unverified")
+  confirmations    Int      @default(0)
+  expiresAt        DateTime
+  createdAt        DateTime @default(now())
+
+  user             User     @relation(fields: [userId], references: [id])
+  reportConfirmations ReportConfirmation[]
+
+  @@index([userId])
+}
+
+model ReportConfirmation {
+  id        String   @id @default(uuid())
+  reportId  String
+  userId    String
+  createdAt DateTime @default(now())
+
+  report    Report   @relation(fields: [reportId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@unique([reportId, userId])
+}
+
+model VolunteerProfile {
+  id              String   @id @default(uuid())
+  userId          String   @unique
+  skillsJson      String
+  availabilityJson String
+  vehicleId       String?
+  radiusKm        Int      @default(5)
+  languages       String   @default("[]")
+  rating          Float    @default(5.0)
+  completedRequests Int    @default(0)
+  isActive        Boolean  @default(true)
+  verifiedAt      DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user            User     @relation(fields: [userId], references: [id])
+}
+
+model HelpRequest {
+  id              String   @id @default(uuid())
+  requesterId     String
+  helperId        String?
+  category        String
+  urgency         String
+  details         String?
+  status          String   @default("pending")
+  lat             Float
+  lng             Float
+  matchedAt       DateTime?
+  completedAt     DateTime?
+  ratingGiven     Float?
+  ratingReceived  Float?
+  expiresAt       DateTime
+  createdAt       DateTime @default(now())
+
+  requester       User     @relation("HelpRequester", fields: [requesterId], references: [id])
+  helper          User?    @relation("HelpHelper", fields: [helperId], references: [id])
+  chatMessages    ChatMessage[]
+
+  @@index([requesterId])
+  @@index([helperId])
+}
+
+model ChatMessage {
+  id             String   @id @default(uuid())
+  helpRequestId  String
+  senderId       String
+  content        String
+  type           String   @default("text")
+  encrypted      Boolean  @default(false)
+  readAt         DateTime?
+  createdAt      DateTime @default(now())
+
+  helpRequest    HelpRequest @relation(fields: [helpRequestId], references: [id])
+
+  @@index([helpRequestId])
+}
+
+model UserSafety {
+  id              String   @id @default(uuid())
+  userId          String   @unique
+  safeZone        Boolean  @default(true)
+  safeZoneSince   DateTime?
+  blockedUsersJson String?
+  verifiedVolunteer Boolean @default(false)
+
+  user            User     @relation(fields: [userId], references: [id])
+}
+
+model ChecklistTemplate {
+  id           String   @id @default(uuid())
+  scenarioKey  String   @unique
+  version      Int
+  templateJson String
+  changelog    String?
+  publishedAt  DateTime
+  createdAt    DateTime @default(now())
+}
+
+model UserChecklist {
+  id              String   @id @default(uuid())
+  userId          String
+  scenarioKey     String
+  templateVersion Int
+  customizedJson  String
+  itemStatesJson  String   @default("{}")
+  lastSyncedAt    DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  items           ChecklistItem[]
+
+  @@index([userId])
+}
+
+model ChecklistItem {
+  id              String   @id @default(uuid())
+  userChecklistId String
+  itemId          String
+  checked         Boolean  @default(false)
+  qtyOwned        Int      @default(0)
+  notes           String?
+  photoUrl        String?
+  updatedAt       DateTime @default(now())
+
+  userChecklist   UserChecklist @relation(fields: [userChecklistId], references: [id])
+
+  @@index([userChecklistId])
+}
+
+model ItemExpiration {
+  id        String   @id @default(uuid())
+  userId    String
+  itemKey   String
+  expiryDate DateTime
+  notifiedAt DateTime?
+
+  @@index([userId])
+}
